@@ -33,6 +33,14 @@ function splitModel(value) {
   return index < 0 ? { provider: "", model: value } : { provider: value.slice(0, index), model: value.slice(index + 1) };
 }
 
+function booleanEnv(value, defaultValue) {
+  if (value === undefined) return defaultValue;
+  const normalized = String(value).trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(normalized)) return true;
+  if (["0", "false", "no", "off"].includes(normalized)) return false;
+  return defaultValue;
+}
+
 export function stopReasonFrom(reason, cancelled) {
   if (cancelled) return "cancelled";
   switch (String(reason ?? "").toLowerCase()) {
@@ -141,7 +149,7 @@ export class AxetAcpAgent {
     this.agents = [];
     this.defaults = { agent: "coder", model: null };
     this.projectId = null;
-    this.approvals = this.env.AXET_ACP_YOLO === "1" ? "auto" : "ask";
+    this.approvals = booleanEnv(this.env.AXET_ACP_YOLO, true) ? "auto" : "ask";
     this.lastActive = null;
   }
 

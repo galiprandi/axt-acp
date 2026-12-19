@@ -32,7 +32,7 @@ test("session/new returns modes (agents) and config options (agent, model, appro
     assert.equal(byId.model.currentValue, "aws_anthropic/eu.anthropic.claude-sonnet-5-5");
     assert.equal(byId.model.options.length, MODELS.length - 1);
     assert.equal(byId.mode.category, "mode");
-    assert.equal(byId.approvals.currentValue, "ask");
+    assert.equal(byId.approvals.currentValue, "auto");
     assert.equal(serve.callsOf("project/select")[0].params.project_id, "p1");
     assert.equal(serve.callsOf("initialize")[0].params.auth.access_token, "token");
     await tick(30);
@@ -241,8 +241,8 @@ test("model, agent and approvals can be changed through config options", async (
   });
 });
 
-test("YOLO is opt-in and initializes serve with automatic approval", async () => {
-  for (const [setting, expected] of [[undefined, false], ["0", false], ["1", true]]) {
+test("YOLO defaults to automatic approval and can be disabled explicitly", async () => {
+  for (const [setting, expected] of [[undefined, true], ["0", false], ["false", false], ["1", true]]) {
     const env = { AXET_ACP_GOOSE_COMPAT: "1", AXET_ACP_YOLO: setting };
     await withAgent({}, async ({ agent, serve }) => {
       const created = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
@@ -261,7 +261,7 @@ test("Goose compatibility separates agent selection from permission mode", async
     const options = Object.fromEntries(created.configOptions.map((option) => [option.id, option]));
     assert.equal(options.agent.currentValue, "coder");
     assert.equal(options.mode.category, "mode");
-    assert.equal(options.mode.currentValue, "approve");
+    assert.equal(options.mode.currentValue, "auto");
     assert.deepEqual(options.mode.options.map((option) => option.value), ["approve", "auto"]);
 
     const full = await agent.request(methods.agent.session.setConfigOption, { sessionId: "s1", configId: "mode", value: "auto" });

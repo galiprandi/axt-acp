@@ -1,6 +1,6 @@
 {
   "name": "axt-acp",
-  "version": "1.42.0",
+  "version": "1.42.1",
   "description": "Unofficial Agent Client Protocol stdio bridge for axet-code",
   "type": "module",
   "bin": {

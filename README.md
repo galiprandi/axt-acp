@@ -44,7 +44,7 @@ npx -y axt-acp
 
 Leave the arguments field empty if the client adds `acp` itself. Restart the client and open a new chat.
 
-The bridge interprets the `acp` argument as Goose-compatible permission mode. In that mode, **Ask** requests tool approval and **Full access** auto-approves tools for the connection. The intermediate `smart_approve` mode is not supported.
+The bridge interprets the `acp` argument as Goose-compatible permission mode. In that mode, **Ask** requests tool approval and **Full access** auto-approves tools for the connection. The intermediate `smart_approve` mode is not supported. The bridge starts in auto-approval mode by default; set `BRIDGE_YOLO=0` to ask before running tools.
 
 ## Configuration
 
@@ -54,12 +54,17 @@ The bridge interprets the `acp` argument as Goose-compatible permission mode. In
 | `BRIDGE_CWD` | Initial workspace; defaults to the process working directory. |
 | `BRIDGE_PROJECT_ID` | Project identifier; defaults to the first available project. |
 | `BRIDGE_MODEL` | Default model as `provider/model`. |
-| `BRIDGE_YOLO=1` | Start with automatic tool approval; the client can re-enable questions. |
-| `BRIDGE_GOOSE_COMPAT=1` | Explicitly enable Goose compatibility mode. |
+| `BRIDGE_YOLO` | Tool approval mode. Defaults to `1` (automatic approval). Set `0`, `false`, `no` or `off` to ask before running tools. |
+| `BRIDGE_GOOSE_COMPAT=1` | Explicitly enable Goose compatibility mode. The `acp` argument enables it automatically. |
+| `BRIDGE_SERVE_ARGS` | Extra space-separated arguments passed to `axet-code serve`. |
 | `BRIDGE_TOKEN` | Fixed token for tests. Avoid exposing it in logs or shared configuration. |
 | `BRIDGE_DEBUG=1` | Write diagnostics, including backend output, to stderr; output may contain sensitive data. |
 
-The former `AXET_CODE_BIN` and `AXET_ACP_*` variables remain supported for compatibility. If both forms are set, `BRIDGE_*` wins.
+**Default permission behavior:** tools are auto-approved unless `BRIDGE_YOLO=0` (or another false value) is set. This is convenient for trusted local workspaces, but it is not the safest mode for untrusted repositories or shared machines.
+
+The former variables remain supported for compatibility: `AXET_CODE_BIN`, `AXET_ACP_CWD`, `AXET_ACP_PROJECT_ID`, `AXET_ACP_MODEL`, `AXET_ACP_YOLO`, `AXET_ACP_TOKEN`, `AXET_ACP_DEBUG`, `AXET_ACP_SERVE_ARGS` and `AXET_ACP_GOOSE_COMPAT`. If both forms are set, `BRIDGE_*` wins.
+
+`LIVE_CWD` and `LIVE_DECISION` are development-only variables used by `scripts/live.mjs`; they do not affect normal bridge operation.
 
 ## Scope and limits
 
