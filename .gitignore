@@ -1,0 +1,6 @@
+node_modules/
+*.tgz
+.axet-code/
+.context/
+coverage/
+.DS_Store

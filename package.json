@@ -1,0 +1,45 @@
+{
+  "name": "axt-acp",
+  "version": "1.42.0",
+  "description": "Unofficial Agent Client Protocol stdio bridge for axet-code",
+  "type": "module",
+  "bin": {
+    "axt-acp": "bin/axt-acp.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/agent.test.mjs test/translate.test.mjs",
+    "test:live": "node scripts/live.mjs"
+  },
+  "keywords": [
+    "acp",
+    "agent-client-protocol",
+    "axet-code",
+    "bridge",
+    "stdio",
+    "ai",
+    "coding-agent"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galiprandi/axt-acp.git"
+  },
+  "homepage": "https://github.com/galiprandi/axt-acp#readme",
+  "bugs": {
+    "url": "https://github.com/galiprandi/axt-acp/issues"
+  },
+  "author": "Germán Aliprandi",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin/axt-acp.mjs",
+    "src/"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.15.0"
+  }
+}

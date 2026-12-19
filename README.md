@@ -1,0 +1,82 @@
+# axt-acp
+
+> Unofficial [Agent Client Protocol](https://agentclientprotocol.com/) stdio bridge for `axet-code`.
+
+<div align="center">
+  <p>
+    <a href="https://www.npmjs.com/package/axt-acp">
+      <img src="https://img.shields.io/npm/v/axt-acp?style=for-the-badge&logo=npm&color=CB3837" alt="npm version"/>
+    </a>
+    <a href="https://github.com/galiprandi/axt-acp/actions">
+      <img src="https://img.shields.io/github/actions/workflow/status/galiprandi/axt-acp/ci.yml?style=for-the-badge&logo=githubactions&color=2088FF" alt="CI status"/>
+    </a>
+    <a href="https://github.com/galiprandi/axt-acp/blob/main/LICENSE">
+      <img src="https://img.shields.io/npm/l/axt-acp?style=for-the-badge&color=blue" alt="License"/>
+    </a>
+  </p>
+</div>
+
+`axt-acp` lets ACP clients talk to an external `axet-code` CLI through JSON-RPC over stdio. It translates sessions, prompts, streamed message snapshots, tool calls, permissions, questions, models, agents, workspaces and session history.
+
+This package does **not** include or install `axet-code`, and it is not affiliated with its distributors. Compatibility depends on the backend `serve` interface and can vary across backend versions.
+
+## Requirements
+
+- Node.js 20 or later.
+- `axet-code` installed separately, available on `PATH`, and signed in.
+- Authorization to use the backend. The bridge obtains a token with `axet-code codex-token`; it does not write the token to disk.
+
+## Quick start
+
+```bash
+# Inspect the CLI
+npx -y axt-acp --help
+
+# Use it where an ACP agent command is expected
+npx -y axt-acp
+```
+
+For Orca/Goose, configure the agent command as:
+
+```bash
+npx -y axt-acp
+```
+
+Leave the arguments field empty if the client adds `acp` itself. Restart the client and open a new chat.
+
+The bridge interprets the `acp` argument as Goose-compatible permission mode. In that mode, **Ask** requests tool approval and **Full access** auto-approves tools for the connection. The intermediate `smart_approve` mode is not supported.
+
+## Configuration
+
+| Variable | Description |
+|---|---|
+| `BRIDGE_BACKEND_BIN` | Backend executable; defaults to `axet-code` on `PATH`. |
+| `BRIDGE_CWD` | Initial workspace; defaults to the process working directory. |
+| `BRIDGE_PROJECT_ID` | Project identifier; defaults to the first available project. |
+| `BRIDGE_MODEL` | Default model as `provider/model`. |
+| `BRIDGE_YOLO=1` | Start with automatic tool approval; the client can re-enable questions. |
+| `BRIDGE_GOOSE_COMPAT=1` | Explicitly enable Goose compatibility mode. |
+| `BRIDGE_TOKEN` | Fixed token for tests. Avoid exposing it in logs or shared configuration. |
+| `BRIDGE_DEBUG=1` | Write diagnostics, including backend output, to stderr; output may contain sensitive data. |
+
+The former `AXET_CODE_BIN` and `AXET_ACP_*` variables remain supported for compatibility. If both forms are set, `BRIDGE_*` wins.
+
+## Scope and limits
+
+The client communicates with the bridge through JSON-RPC over stdio. The bridge translates ACP operations to the backend; tools execute in the backend, not in the client. MCP servers sent by the client are not propagated. Authentication, models and permission enforcement belong to the backend.
+
+`npm test` runs against a fake backend. `npm run test:live` uses a real backend, consumes resources, and creates then deletes a test session; review the script before running it.
+
+## Release process
+
+Releases are manual, following the same model as `acp-connector`:
+
+1. Ensure tests pass with `npm test`.
+2. Bump `package.json` and update `CHANGELOG.md`.
+3. Commit and tag the release.
+4. Create a GitHub release. The publish workflow uses npm provenance/OIDC trusted publishing.
+5. Verify with `npm view axt-acp version`.
+
+## License
+
+MIT. The bridge is unofficial; backend names, interfaces and trademarks remain the property of their respective owners.
