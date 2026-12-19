@@ -77,6 +77,8 @@ Releases are manual, following the same model as `acp-connector`:
 4. Create a GitHub release. The publish workflow uses npm provenance/OIDC trusted publishing.
 5. Verify with `npm view axt-acp version`.
 
+npm cannot create a brand-new package through trusted publishing. The first release of a new package must be published manually once; after that, configure the trusted publisher and use GitHub releases normally. The publish workflow skips versions that are already present in the registry, which keeps this bootstrap path compatible with the same release flow.
+
 ## License
 
 MIT. The bridge is unofficial; backend names, interfaces and trademarks remain the property of their respective owners.
