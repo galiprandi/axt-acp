@@ -22,8 +22,8 @@ export function jwtExpiry(token) {
 }
 
 export class TokenProvider {
-  constructor({ bin = "axet-code", env = process.env, log = () => {} } = {}) {
-    this.bin = bin;
+  constructor({ bin, env = process.env, log = () => {} } = {}) {
+    this.bin = bin ?? env.BRIDGE_BACKEND_BIN;
     this.env = env;
     this.log = log;
     this.cached = null;
@@ -31,7 +31,7 @@ export class TokenProvider {
   }
 
   async get({ force = false } = {}) {
-    const fixed = this.env.AXET_ACP_TOKEN;
+    const fixed = this.env.BRIDGE_TOKEN;
     if (fixed) return { access_token: fixed, expires_at: toIso(jwtExpiry(fixed)) };
     if (!force && this.cached && this.cached.expiresMs - Date.now() > 60_000) {
       return this.cached.value;
@@ -45,6 +45,10 @@ export class TokenProvider {
 
   fetchToken() {
     return new Promise((resolve, reject) => {
+      if (!this.bin) {
+        reject(new Error("BRIDGE_BACKEND_BIN is required"));
+        return;
+      }
       execFile(this.bin, ["codex-token"], { encoding: "utf8", timeout: 30_000, windowsHide: true, env: this.env }, (err, stdout) => {
         const token = String(stdout ?? "").trim();
         if (err || !token) {
@@ -66,9 +70,9 @@ function toIso(ms) {
 }
 
 export class ServeClient extends EventEmitter {
-  constructor({ bin = "axet-code", args = [], cwd, env = process.env, tokens, log = () => {}, spawnFn = spawn } = {}) {
+  constructor({ bin, args = [], cwd, env = process.env, tokens, log = () => {}, spawnFn = spawn } = {}) {
     super();
-    this.bin = bin;
+    this.bin = bin ?? env.BRIDGE_BACKEND_BIN;
     this.args = args;
     this.cwd = cwd;
     this.env = env;
@@ -85,7 +89,7 @@ export class ServeClient extends EventEmitter {
     const args = ["serve", ...this.args];
     if (this.cwd) args.push("--cwd", this.cwd);
     this.child = this.spawnFn(this.bin, args, {
-      stdio: ["pipe", "pipe", this.env.AXET_ACP_DEBUG ? "inherit" : "ignore"],
+      stdio: ["pipe", "pipe", this.env.BRIDGE_DEBUG ? "inherit" : "ignore"],
       env: this.env,
       windowsHide: true,
     });

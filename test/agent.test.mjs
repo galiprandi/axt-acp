@@ -243,7 +243,7 @@ test("model, agent and approvals can be changed through config options", async (
 
 test("YOLO defaults to automatic approval and can be disabled explicitly", async () => {
   for (const [setting, expected] of [[undefined, true], ["0", false], ["false", false], ["1", true]]) {
-    const env = { AXET_ACP_GOOSE_COMPAT: "1", AXET_ACP_YOLO: setting };
+    const env = { BRIDGE_GOOSE_COMPAT: "1", BRIDGE_YOLO: setting };
     await withAgent({}, async ({ agent, serve }) => {
       const created = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
       assert.equal(serve.callsOf("initialize")[0].params.options.skip_permission_requests, expected);
@@ -405,13 +405,13 @@ test("stop reasons are mapped", () => {
   assert.equal(stopReasonFrom("max_tokens"), "max_tokens");
 });
 
-test("a missing aXet session surfaces as auth_required", async () => {
+test("a missing backend session surfaces as auth_required", async () => {
   await withAgent(
     {},
     async ({ agent }) => {
       await tick(20);
       await assert.rejects(agent.request(methods.agent.session.new, { cwd, mcpServers: [] }), (err) => err.code === -32000);
     },
-    { tokenError: "no aXet session" },
+    { tokenError: "no backend session" },
   );
 });

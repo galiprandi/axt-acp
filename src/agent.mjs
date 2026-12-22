@@ -130,7 +130,7 @@ function localPath(uri, cwd) {
   return path.isAbsolute(uri) ? uri : cwd ? path.resolve(cwd, uri) : undefined;
 }
 
-export class AxetAcpAgent {
+export class AcpBridgeAgent {
   constructor({ serveFactory, log = () => {}, version = "0.1.0", env = process.env, cwd = process.cwd() } = {}) {
     this.serveFactory = serveFactory;
     this.log = log;
@@ -139,7 +139,7 @@ export class AxetAcpAgent {
     this.defaultCwd = cwd;
     this.client = null;
     this.clientCaps = {};
-    this.gooseCompatibility = this.env.AXET_ACP_GOOSE_COMPAT === "1";
+    this.gooseCompatibility = this.env.BRIDGE_GOOSE_COMPAT === "1";
     this.serve = null;
     this.serveReady = null;
     this.sessions = new Map();
@@ -149,7 +149,7 @@ export class AxetAcpAgent {
     this.agents = [];
     this.defaults = { agent: "coder", model: null };
     this.projectId = null;
-    this.approvals = booleanEnv(this.env.AXET_ACP_YOLO, true) ? "auto" : "ask";
+    this.approvals = booleanEnv(this.env.BRIDGE_YOLO, true) ? "auto" : "ask";
     this.lastActive = null;
   }
 
@@ -262,7 +262,7 @@ export class AxetAcpAgent {
     this.defaults.agent = init.agent ?? this.defaults.agent;
     this.defaults.model = init.model?.large ?? null;
     this.agents = (init.agents ?? []).filter((a) => a.mode !== "subagent" && !a.hidden);
-    const projectId = this.env.AXET_ACP_PROJECT_ID || init.project?.id || init.user?.project_ids?.[0];
+    const projectId = this.env.BRIDGE_PROJECT_ID || init.project?.id || init.user?.project_ids?.[0];
     this.projectId = projectId;
     if (init.state === "needs_project" || !init.project) {
       if (!projectId) throw RequestError.internalError(undefined, "no backend project available for this user");
@@ -276,8 +276,8 @@ export class AxetAcpAgent {
       this.models = list.models ?? [];
     }
     this.models = this.models.filter((m) => !/image/i.test(m.model));
-    if (this.env.AXET_ACP_MODEL) {
-      const wanted = splitModel(this.env.AXET_ACP_MODEL);
+    if (this.env.BRIDGE_MODEL) {
+      const wanted = splitModel(this.env.BRIDGE_MODEL);
       this.defaults.model = this.models.find((m) => m.provider === wanted.provider && m.model === wanted.model) ?? this.defaults.model;
     }
     this.workspaces.set(normPath(init.workspace?.path ?? this.defaultCwd), { id: undefined, path: init.workspace?.path ?? this.defaultCwd });

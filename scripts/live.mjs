@@ -10,7 +10,7 @@ const decision = process.env.LIVE_DECISION || "allow_session";
 
 const child = spawn(process.execPath, [path.join(root, "bin", "axt-acp.mjs")], {
   stdio: ["pipe", "pipe", "inherit"],
-  env: { ...process.env, AXET_ACP_CWD: cwd },
+  env: { ...process.env, BRIDGE_CWD: cwd },
 });
 const stream = ndJsonStream(Writable.toWeb(child.stdin), Readable.toWeb(child.stdout));
 

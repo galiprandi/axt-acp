@@ -1,6 +1,6 @@
 # axt-acp
 
-> Unofficial [Agent Client Protocol](https://agentclientprotocol.com/) stdio bridge for `axet-code`.
+> [Agent Client Protocol](https://agentclientprotocol.com/) stdio bridge for configurable JSON-RPC backends.
 
 <div align="center">
   <p>
@@ -16,15 +16,16 @@
   </p>
 </div>
 
-`axt-acp` lets ACP clients talk to an external `axet-code` CLI through JSON-RPC over stdio. It translates sessions, prompts, streamed message snapshots, tool calls, permissions, questions, models, agents, workspaces and session history.
+`axt-acp` lets ACP clients talk to an external backend CLI through JSON-RPC over stdio. It translates sessions, prompts, streamed message snapshots, tool calls, permissions, questions, models, agents, workspaces and session history.
 
-This package does **not** include or install `axet-code`, and it is not affiliated with its distributors. Compatibility depends on the backend `serve` interface and can vary across backend versions.
+This package does **not** include or install a backend CLI. Compatibility depends on the backend `serve` interface and can vary across backend versions.
 
 ## Requirements
 
 - Node.js 20 or later.
-- `axet-code` installed separately, available on `PATH`, and signed in.
-- Authorization to use the backend. The bridge obtains a token with `axet-code codex-token`; it does not write the token to disk.
+- A backend CLI installed separately and signed in. It must provide compatible `codex-token` and `serve` commands.
+- `BRIDGE_BACKEND_BIN` set to the backend executable name or path.
+- Authorization to use the configured backend. The bridge obtains tokens in memory and does not write them to disk.
 
 ## Quick start
 
@@ -32,17 +33,17 @@ This package does **not** include or install `axet-code`, and it is not affiliat
 # Inspect the CLI
 npx -y axt-acp --help
 
-# Use it where an ACP agent command is expected
-npx -y axt-acp
+# Provide the backend executable and start the bridge
+BRIDGE_BACKEND_BIN=/path/to/backend-cli npx -y axt-acp
 ```
 
 For Orca/Goose, configure the agent command as:
 
 ```bash
-npx -y axt-acp
+BRIDGE_BACKEND_BIN=/path/to/backend-cli npx -y axt-acp
 ```
 
-Leave the arguments field empty if the client adds `acp` itself. Restart the client and open a new chat.
+If the client does not support inline environment assignments, configure `BRIDGE_BACKEND_BIN` in the client environment instead. Leave the arguments field empty if the client adds `acp` itself. Restart the client and open a new chat.
 
 The bridge interprets the `acp` argument as Goose-compatible permission mode. In that mode, **Ask** requests tool approval and **Full access** auto-approves tools for the connection. The intermediate `smart_approve` mode is not supported. The bridge starts in auto-approval mode by default; set `BRIDGE_YOLO=0` to ask before running tools.
 
@@ -50,19 +51,17 @@ The bridge interprets the `acp` argument as Goose-compatible permission mode. In
 
 | Variable | Description |
 |---|---|
-| `BRIDGE_BACKEND_BIN` | Backend executable; defaults to `axet-code` on `PATH`. |
+| `BRIDGE_BACKEND_BIN` | Backend executable name or path. Required; no backend is bundled or assumed. |
 | `BRIDGE_CWD` | Initial workspace; defaults to the process working directory. |
 | `BRIDGE_PROJECT_ID` | Project identifier; defaults to the first available project. |
 | `BRIDGE_MODEL` | Default model as `provider/model`. |
 | `BRIDGE_YOLO` | Tool approval mode. Defaults to `1` (automatic approval). Set `0`, `false`, `no` or `off` to ask before running tools. |
 | `BRIDGE_GOOSE_COMPAT=1` | Explicitly enable Goose compatibility mode. The `acp` argument enables it automatically. |
-| `BRIDGE_SERVE_ARGS` | Extra space-separated arguments passed to `axet-code serve`. |
+| `BRIDGE_SERVE_ARGS` | Extra space-separated arguments passed to the backend `serve` command. |
 | `BRIDGE_TOKEN` | Fixed token for tests. Avoid exposing it in logs or shared configuration. |
 | `BRIDGE_DEBUG=1` | Write diagnostics, including backend output, to stderr; output may contain sensitive data. |
 
 **Default permission behavior:** tools are auto-approved unless `BRIDGE_YOLO=0` (or another false value) is set. This is convenient for trusted local workspaces, but it is not the safest mode for untrusted repositories or shared machines.
-
-The former variables remain supported for compatibility: `AXET_CODE_BIN`, `AXET_ACP_CWD`, `AXET_ACP_PROJECT_ID`, `AXET_ACP_MODEL`, `AXET_ACP_YOLO`, `AXET_ACP_TOKEN`, `AXET_ACP_DEBUG`, `AXET_ACP_SERVE_ARGS` and `AXET_ACP_GOOSE_COMPAT`. If both forms are set, `BRIDGE_*` wins.
 
 `LIVE_CWD` and `LIVE_DECISION` are development-only variables used by `scripts/live.mjs`; they do not affect normal bridge operation.
 
@@ -70,7 +69,7 @@ The former variables remain supported for compatibility: `AXET_CODE_BIN`, `AXET_
 
 The client communicates with the bridge through JSON-RPC over stdio. The bridge translates ACP operations to the backend; tools execute in the backend, not in the client. MCP servers sent by the client are not propagated. Authentication, models and permission enforcement belong to the backend.
 
-`npm test` runs against a fake backend. `npm run test:live` uses a real backend, consumes resources, and creates then deletes a test session; review the script before running it.
+`npm test` runs against a fake backend. `npm run test:live` uses a real configured backend, consumes resources, and creates then deletes a test session; review the script before running it.
 
 ## Release process
 
@@ -86,4 +85,4 @@ npm cannot create a brand-new package through trusted publishing. The first rele
 
 ## License
 
-MIT. The bridge is unofficial; backend names, interfaces and trademarks remain the property of their respective owners.
+MIT. The bridge is independent; third-party names, interfaces and trademarks remain the property of their respective owners.

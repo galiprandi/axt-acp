@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { client, methods } from "@agentclientprotocol/sdk";
-import { AxetAcpAgent } from "../src/agent.mjs";
+import { AcpBridgeAgent } from "../src/agent.mjs";
 
 export const MODELS = [
   { provider: "aws_anthropic", model: "eu.anthropic.claude-sonnet-5-5", name: "Claude Sonnet 5.5", context_window: 200000 },
@@ -61,7 +61,7 @@ export async function withAgent(script, run, { elicitation = false, permissionAn
       throw new Error(tokenError);
     };
   }
-  const adapter = new AxetAcpAgent({ serveFactory: () => serve, cwd: serve.cwd, version: "test", env });
+  const adapter = new AcpBridgeAgent({ serveFactory: () => serve, cwd: serve.cwd, version: "test", env });
   const updates = [];
   const permissionRequests = [];
   const elicitations = [];

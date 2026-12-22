@@ -1,7 +1,7 @@
 {
   "name": "axt-acp",
-  "version": "1.42.1",
-  "description": "Unofficial Agent Client Protocol stdio bridge for axet-code",
+  "version": "2.0.0",
+  "description": "Agent Client Protocol stdio bridge for configurable JSON-RPC backends",
   "type": "module",
   "bin": {
     "axt-acp": "bin/axt-acp.mjs"
@@ -13,7 +13,6 @@
   "keywords": [
     "acp",
     "agent-client-protocol",
-    "axet-code",
     "bridge",
     "stdio",
     "ai",

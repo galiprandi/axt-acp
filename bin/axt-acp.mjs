@@ -2,7 +2,7 @@
 import { Readable, Writable } from "node:stream";
 import { createRequire } from "node:module";
 import { ndJsonStream } from "@agentclientprotocol/sdk";
-import { AxetAcpAgent } from "../src/agent.mjs";
+import { AcpBridgeAgent } from "../src/agent.mjs";
 import { ServeClient, TokenProvider } from "../src/serve-client.mjs";
 
 const require = createRequire(import.meta.url);
@@ -18,7 +18,7 @@ if (args.includes("--help") || args.includes("-h")) {
       "Use `acp` for Goose-compatible permissions.",
       "",
       "Environment:",
-      "  BRIDGE_BACKEND_BIN    backend executable (default: axet-code on PATH)",
+      "  BRIDGE_BACKEND_BIN    backend executable (required)",
       "  BRIDGE_CWD            default workspace (default: current directory)",
       "  BRIDGE_PROJECT_ID     project ID (default: first available project)",
       "  BRIDGE_MODEL          default model as provider/model",
@@ -38,34 +38,25 @@ if (args.includes("--version") || args.includes("-v")) {
 }
 
 const env = { ...process.env };
-for (const [current, legacy] of Object.entries({
-  BRIDGE_BACKEND_BIN: "AXET_CODE_BIN",
-  BRIDGE_CWD: "AXET_ACP_CWD",
-  BRIDGE_PROJECT_ID: "AXET_ACP_PROJECT_ID",
-  BRIDGE_MODEL: "AXET_ACP_MODEL",
-  BRIDGE_YOLO: "AXET_ACP_YOLO",
-  BRIDGE_TOKEN: "AXET_ACP_TOKEN",
-  BRIDGE_DEBUG: "AXET_ACP_DEBUG",
-  BRIDGE_SERVE_ARGS: "AXET_ACP_SERVE_ARGS",
-  BRIDGE_GOOSE_COMPAT: "AXET_ACP_GOOSE_COMPAT",
-})) {
-  if (env[current] !== undefined) env[legacy] = env[current];
-}
-if (args[0] === "acp") env.AXET_ACP_GOOSE_COMPAT = "1";
-const debug = Boolean(env.AXET_ACP_DEBUG);
+if (args[0] === "acp") env.BRIDGE_GOOSE_COMPAT = "1";
+const debug = Boolean(env.BRIDGE_DEBUG);
 const log = (...parts) => {
   if (debug) process.stderr.write(`[axt-acp] ${parts.join(" ")}\n`);
 };
-const bin = env.AXET_CODE_BIN || "axet-code";
-const cwd = env.AXET_ACP_CWD || process.cwd();
+const bin = env.BRIDGE_BACKEND_BIN;
+const cwd = env.BRIDGE_CWD || process.cwd();
+if (!bin) {
+  process.stderr.write("BRIDGE_BACKEND_BIN is required. Set it to the backend executable path or name.\n");
+  process.exit(2);
+}
 const tokens = new TokenProvider({ bin, env, log });
 
-const adapter = new AxetAcpAgent({
+const adapter = new AcpBridgeAgent({
   version,
   cwd,
   env,
   log,
-  serveFactory: () => new ServeClient({ bin, cwd, env, tokens, log, args: env.AXET_ACP_SERVE_ARGS ? env.AXET_ACP_SERVE_ARGS.split(" ") : [] }),
+  serveFactory: () => new ServeClient({ bin, cwd, env, tokens, log, args: env.BRIDGE_SERVE_ARGS ? env.BRIDGE_SERVE_ARGS.split(" ") : [] }),
 });
 
 const stream = ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin));
