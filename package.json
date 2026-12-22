@@ -1,6 +1,6 @@
 {
   "name": "axt-acp",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Agent Client Protocol stdio bridge for configurable JSON-RPC backends",
   "type": "module",
   "bin": {
@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test": "node --test test/agent.test.mjs test/translate.test.mjs",
-    "test:live": "node scripts/live.mjs"
+    "test:live": "node scripts/live.mjs",
+    "release:check": "npm test && npm run test:live"
   },
   "keywords": [
     "acp",
@@ -39,6 +40,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^2.15.0"
+    "@agentclientprotocol/sdk": "^2.15.0",
+    "cross-spawn": "7.1.2"
   }
 }

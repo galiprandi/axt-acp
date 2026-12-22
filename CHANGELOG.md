@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.0] - 2026-12-22
+
+### Changed
+
+- Restore `axet-code` as the default backend executable. `BRIDGE_BACKEND_BIN` remains available as an override.
+- Restore legacy `AXET_*` environment variable aliases for compatibility. `BRIDGE_*` variables take precedence.
+- Return an actionable ACP error when the backend executable is not installed or cannot be found.
+- Parse boolean environment variables consistently across debug, compatibility and approval settings.
+- Detect Goose-compatible `acp` invocations in any argument position.
+- Support shell-like quoting in `BRIDGE_SERVE_ARGS`.
+- Improve backend executable resolution and invocation on Windows, including command shims.
+- Document the backend `codex-token`/`serve` contract and require live verification before releases.
+
 ## [2.0.0] - 2026-12-22
 
 ### Changed

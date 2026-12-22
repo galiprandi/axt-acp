@@ -58,7 +58,7 @@ export async function withAgent(script, run, { elicitation = false, permissionAn
   const serve = new FakeServe(script, cwd);
   if (tokenError) {
     serve.tokens.get = async () => {
-      throw new Error(tokenError);
+      throw tokenError instanceof Error ? tokenError : new Error(tokenError);
     };
   }
   const adapter = new AcpBridgeAgent({ serveFactory: () => serve, cwd: serve.cwd, version: "test", env });

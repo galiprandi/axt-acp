@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agent, methods, RequestError, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
-import { ServeError } from "./serve-client.mjs";
+import { BackendExecutableNotFoundError, ServeError } from "./serve-client.mjs";
 import { Translator, describeTool, planFromTodos } from "./translate.mjs";
+import { booleanEnv, envValue } from "./env.mjs";
 
 const PAGE_SIZE = 100;
 const SUPPORTED_ATTACHMENT_EXT = new Set([
@@ -31,14 +32,6 @@ function isoFromEpoch(value) {
 function splitModel(value) {
   const index = String(value).indexOf("/");
   return index < 0 ? { provider: "", model: value } : { provider: value.slice(0, index), model: value.slice(index + 1) };
-}
-
-function booleanEnv(value, defaultValue) {
-  if (value === undefined) return defaultValue;
-  const normalized = String(value).trim().toLowerCase();
-  if (["1", "true", "yes", "on"].includes(normalized)) return true;
-  if (["0", "false", "no", "off"].includes(normalized)) return false;
-  return defaultValue;
 }
 
 export function stopReasonFrom(reason, cancelled) {
@@ -139,7 +132,7 @@ export class AcpBridgeAgent {
     this.defaultCwd = cwd;
     this.client = null;
     this.clientCaps = {};
-    this.gooseCompatibility = this.env.BRIDGE_GOOSE_COMPAT === "1";
+    this.gooseCompatibility = booleanEnv(envValue(this.env, "BRIDGE_GOOSE_COMPAT", "AXET_ACP_GOOSE_COMPAT"), false);
     this.serve = null;
     this.serveReady = null;
     this.sessions = new Map();
@@ -149,7 +142,7 @@ export class AcpBridgeAgent {
     this.agents = [];
     this.defaults = { agent: "coder", model: null };
     this.projectId = null;
-    this.approvals = booleanEnv(this.env.BRIDGE_YOLO, true) ? "auto" : "ask";
+    this.approvals = booleanEnv(envValue(this.env, "BRIDGE_YOLO", "AXET_ACP_YOLO"), true) ? "auto" : "ask";
     this.lastActive = null;
   }
 
@@ -244,6 +237,9 @@ export class AcpBridgeAgent {
     try {
       token = await serve.tokens.get();
     } catch (err) {
+      if (err instanceof BackendExecutableNotFoundError) {
+        throw RequestError.internalError({ code: "backend_executable_not_found", executable: err.executable }, err.message);
+      }
       throw RequestError.authRequired(undefined, err.message);
     }
     let init;
@@ -262,7 +258,7 @@ export class AcpBridgeAgent {
     this.defaults.agent = init.agent ?? this.defaults.agent;
     this.defaults.model = init.model?.large ?? null;
     this.agents = (init.agents ?? []).filter((a) => a.mode !== "subagent" && !a.hidden);
-    const projectId = this.env.BRIDGE_PROJECT_ID || init.project?.id || init.user?.project_ids?.[0];
+    const projectId = envValue(this.env, "BRIDGE_PROJECT_ID", "AXET_ACP_PROJECT_ID") || init.project?.id || init.user?.project_ids?.[0];
     this.projectId = projectId;
     if (init.state === "needs_project" || !init.project) {
       if (!projectId) throw RequestError.internalError(undefined, "no backend project available for this user");
@@ -276,8 +272,9 @@ export class AcpBridgeAgent {
       this.models = list.models ?? [];
     }
     this.models = this.models.filter((m) => !/image/i.test(m.model));
-    if (this.env.BRIDGE_MODEL) {
-      const wanted = splitModel(this.env.BRIDGE_MODEL);
+    const configuredModel = envValue(this.env, "BRIDGE_MODEL", "AXET_ACP_MODEL");
+    if (configuredModel) {
+      const wanted = splitModel(configuredModel);
       this.defaults.model = this.models.find((m) => m.provider === wanted.provider && m.model === wanted.model) ?? this.defaults.model;
     }
     this.workspaces.set(normPath(init.workspace?.path ?? this.defaultCwd), { id: undefined, path: init.workspace?.path ?? this.defaultCwd });

@@ -1,6 +1,7 @@
-import { spawn, execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
+import crossSpawn from "cross-spawn";
 import readline from "node:readline";
+import { booleanEnv, envValue } from "./env.mjs";
 
 export class ServeError extends Error {
   constructor(error) {
@@ -10,6 +11,59 @@ export class ServeError extends Error {
     this.dataCode = error?.data?.code;
     this.data = error?.data;
   }
+}
+
+export class BackendExecutableNotFoundError extends Error {
+  constructor(executable) {
+    super(`backend executable not found: ${executable}. Verify that the backend CLI is installed and available on PATH, or set BRIDGE_BACKEND_BIN to the executable path.`);
+    this.name = "BackendExecutableNotFoundError";
+    this.executable = executable;
+  }
+}
+
+function captureCommand(command, args, { env, timeout }) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = crossSpawn(command, args, { env, windowsHide: true });
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (err, result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(result);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      const err = new Error(`command timed out after ${timeout}ms`);
+      err.code = "ETIMEDOUT";
+      finish(err);
+    }, timeout);
+    child.stdout?.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.once("error", finish);
+    child.once("close", (code) => {
+      if (code === 0) {
+        finish(null, { stdout, stderr });
+        return;
+      }
+      const err = new Error(`command exited with code ${code}`);
+      err.code = code;
+      err.stderr = stderr;
+      finish(err);
+    });
+  });
 }
 
 export function jwtExpiry(token) {
@@ -23,7 +77,7 @@ export function jwtExpiry(token) {
 
 export class TokenProvider {
   constructor({ bin, env = process.env, log = () => {} } = {}) {
-    this.bin = bin ?? env.BRIDGE_BACKEND_BIN;
+    this.bin = bin || envValue(env, "BRIDGE_BACKEND_BIN", "AXET_CODE_BIN") || "axet-code";
     this.env = env;
     this.log = log;
     this.cached = null;
@@ -31,7 +85,7 @@ export class TokenProvider {
   }
 
   async get({ force = false } = {}) {
-    const fixed = this.env.BRIDGE_TOKEN;
+    const fixed = envValue(this.env, "BRIDGE_TOKEN", "AXET_ACP_TOKEN");
     if (fixed) return { access_token: fixed, expires_at: toIso(jwtExpiry(fixed)) };
     if (!force && this.cached && this.cached.expiresMs - Date.now() > 60_000) {
       return this.cached.value;
@@ -43,25 +97,21 @@ export class TokenProvider {
     return this.inflight;
   }
 
-  fetchToken() {
-    return new Promise((resolve, reject) => {
-      if (!this.bin) {
-        reject(new Error("BRIDGE_BACKEND_BIN is required"));
-        return;
-      }
-      execFile(this.bin, ["codex-token"], { encoding: "utf8", timeout: 30_000, windowsHide: true, env: this.env }, (err, stdout) => {
-        const token = String(stdout ?? "").trim();
-        if (err || !token) {
-          reject(new Error("backend authentication unavailable: sign in with the configured CLI first"));
-          return;
-        }
-        const expiresMs = jwtExpiry(token);
-        const value = { access_token: token };
-        if (expiresMs) value.expires_at = toIso(expiresMs);
-        this.cached = { value, expiresMs };
-        resolve(value);
-      });
-    });
+  async fetchToken() {
+    let stdout;
+    try {
+      ({ stdout } = await captureCommand(this.bin, ["codex-token"], { env: this.env, timeout: 30_000 }));
+    } catch (err) {
+      if (err?.code === "ENOENT") throw new BackendExecutableNotFoundError(this.bin);
+      throw new Error("backend authentication unavailable: sign in with the configured CLI first");
+    }
+    const token = String(stdout ?? "").trim();
+    if (!token) throw new Error("backend authentication unavailable: sign in with the configured CLI first");
+    const expiresMs = jwtExpiry(token);
+    const value = { access_token: token };
+    if (expiresMs) value.expires_at = toIso(expiresMs);
+    this.cached = { value, expiresMs };
+    return value;
   }
 }
 
@@ -70,9 +120,9 @@ function toIso(ms) {
 }
 
 export class ServeClient extends EventEmitter {
-  constructor({ bin, args = [], cwd, env = process.env, tokens, log = () => {}, spawnFn = spawn } = {}) {
+  constructor({ bin, args = [], cwd, env = process.env, tokens, log = () => {}, spawnFn = crossSpawn } = {}) {
     super();
-    this.bin = bin ?? env.BRIDGE_BACKEND_BIN;
+    this.bin = bin || envValue(env, "BRIDGE_BACKEND_BIN", "AXET_CODE_BIN") || "axet-code";
     this.args = args;
     this.cwd = cwd;
     this.env = env;
@@ -89,7 +139,7 @@ export class ServeClient extends EventEmitter {
     const args = ["serve", ...this.args];
     if (this.cwd) args.push("--cwd", this.cwd);
     this.child = this.spawnFn(this.bin, args, {
-      stdio: ["pipe", "pipe", this.env.BRIDGE_DEBUG ? "inherit" : "ignore"],
+      stdio: ["pipe", "pipe", booleanEnv(envValue(this.env, "BRIDGE_DEBUG", "AXET_ACP_DEBUG"), false) ? "inherit" : "ignore"],
       env: this.env,
       windowsHide: true,
     });
@@ -98,7 +148,9 @@ export class ServeClient extends EventEmitter {
       this.child.once("error", (err) => resolve({ code: null, signal: null, error: err }));
     });
     this.exited.then((info) => {
-      const err = new Error(info.error ? `cannot start backend serve: ${info.error.message}` : `backend serve exited (${info.code ?? info.signal})`);
+      const err = info.error?.code === "ENOENT"
+        ? new BackendExecutableNotFoundError(this.bin)
+        : new Error(info.error ? `cannot start backend serve: ${info.error.message}` : `backend serve exited (${info.code ?? info.signal})`);
       for (const { reject } of this.pending.values()) reject(err);
       this.pending.clear();
       this.emit("exit", info);

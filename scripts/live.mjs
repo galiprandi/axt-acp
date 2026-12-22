@@ -46,47 +46,52 @@ const check = (label, ok, extra = "") => {
   if (!ok) failed = true;
 };
 
-await app.connectWith(stream, async (agent) => {
-  const init = await agent.request(methods.agent.initialize, { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "live-test", version: "0" } });
-  check("initialize", init.agentInfo.name === "axt-acp");
+try {
+  await app.connectWith(stream, async (agent) => {
+    const init = await agent.request(methods.agent.initialize, { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "live-test", version: "0" } });
+    check("initialize", init.agentInfo.name === "axt-acp");
 
-  const created = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
-  check("session/new", Boolean(created.sessionId), created.sessionId);
-  const model = created.configOptions.find((o) => o.id === "model");
-  check("models offered", model.options.length > 1, `${model.options.length} models, current ${model.currentValue}`);
-  check("modes offered", created.modes.availableModes.length >= 1, created.modes.availableModes.map((m) => m.id).join(","));
+    const created = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+    check("session/new", Boolean(created.sessionId), created.sessionId);
+    const model = created.configOptions.find((o) => o.id === "model");
+    check("models offered", model.options.length > 1, `${model.options.length} models, current ${model.currentValue}`);
+    check("modes offered", created.modes.availableModes.length >= 1, created.modes.availableModes.map((m) => m.id).join(","));
 
-  const first = await agent.request(methods.agent.session.prompt, {
-    sessionId: created.sessionId,
-    prompt: [{ type: "text", text: "Usa la herramienta view para leer AGENTS.md en la raiz del repo y responde en una sola linea de que trata." }],
+    const first = await agent.request(methods.agent.session.prompt, {
+      sessionId: created.sessionId,
+      prompt: [{ type: "text", text: "Usa la herramienta view para leer AGENTS.md en la raiz del repo y responde en una sola linea de que trata." }],
+    });
+    check("prompt 1 end_turn", first.stopReason === "end_turn", first.stopReason);
+    console.log(updates.map(show).join("\n"));
+    check("got tool_call", updates.some((u) => u.sessionUpdate === "tool_call"));
+    check("tool completed", updates.some((u) => u.sessionUpdate === "tool_call_update" && u.status === "completed"));
+    check("got answer text", updates.some((u) => u.sessionUpdate === "agent_message_chunk"));
+
+    updates.length = 0;
+    const second = await agent.request(methods.agent.session.prompt, {
+      sessionId: created.sessionId,
+      prompt: [{ type: "text", text: "Usa la herramienta fetch (format text) para leer https://example.com y dime el titulo de la pagina. Nada mas." }],
+    });
+    check("prompt 2 end_turn", second.stopReason === "end_turn", second.stopReason);
+    console.log(updates.map(show).join("\n"));
+    check("permission requested and answered", permissions.length >= 1, `${permissions.length} request(s)`);
+
+    const listed = await agent.request(methods.agent.session.list, { cwd });
+    check("session/list contains session", listed.sessions.some((s) => s.sessionId === created.sessionId), `${listed.sessions.length} sessions`);
+
+    updates.length = 0;
+    const loaded = await agent.request(methods.agent.session.load, { sessionId: created.sessionId, cwd, mcpServers: [] });
+    check("session/load replay", updates.some((u) => u.sessionUpdate === "user_message_chunk") && updates.some((u) => u.sessionUpdate === "agent_message_chunk"), `${updates.length} updates`);
+    check("load returns options", loaded.configOptions.length >= 2);
+
+    await agent.request(methods.agent.session.delete, { sessionId: created.sessionId });
+    const after = await agent.request(methods.agent.session.list, { cwd });
+    check("session/delete", !after.sessions.some((s) => s.sessionId === created.sessionId));
   });
-  check("prompt 1 end_turn", first.stopReason === "end_turn", first.stopReason);
-  console.log(updates.map(show).join("\n"));
-  check("got tool_call", updates.some((u) => u.sessionUpdate === "tool_call"));
-  check("tool completed", updates.some((u) => u.sessionUpdate === "tool_call_update" && u.status === "completed"));
-  check("got answer text", updates.some((u) => u.sessionUpdate === "agent_message_chunk"));
-
-  updates.length = 0;
-  const second = await agent.request(methods.agent.session.prompt, {
-    sessionId: created.sessionId,
-    prompt: [{ type: "text", text: "Usa la herramienta fetch (format text) para leer https://example.com y dime el titulo de la pagina. Nada mas." }],
-  });
-  check("prompt 2 end_turn", second.stopReason === "end_turn", second.stopReason);
-  console.log(updates.map(show).join("\n"));
-  check("permission requested and answered", permissions.length >= 1, `${permissions.length} request(s)`);
-
-  const listed = await agent.request(methods.agent.session.list, { cwd });
-  check("session/list contains session", listed.sessions.some((s) => s.sessionId === created.sessionId), `${listed.sessions.length} sessions`);
-
-  updates.length = 0;
-  const loaded = await agent.request(methods.agent.session.load, { sessionId: created.sessionId, cwd, mcpServers: [] });
-  check("session/load replay", updates.some((u) => u.sessionUpdate === "user_message_chunk") && updates.some((u) => u.sessionUpdate === "agent_message_chunk"), `${updates.length} updates`);
-  check("load returns options", loaded.configOptions.length >= 2);
-
-  await agent.request(methods.agent.session.delete, { sessionId: created.sessionId });
-  const after = await agent.request(methods.agent.session.list, { cwd });
-  check("session/delete", !after.sessions.some((s) => s.sessionId === created.sessionId));
-});
+} catch (err) {
+  console.error(`ERROR ${err.message}`);
+  failed = true;
+}
 
 child.stdin.end();
 setTimeout(() => child.kill(), 3000).unref();

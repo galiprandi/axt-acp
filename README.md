@@ -23,9 +23,15 @@ This package does **not** include or install a backend CLI. Compatibility depend
 ## Requirements
 
 - Node.js 20 or later.
-- A backend CLI installed separately and signed in. It must provide compatible `codex-token` and `serve` commands.
-- `BRIDGE_BACKEND_BIN` set to the backend executable name or path.
+- A backend CLI installed separately and signed in. It must provide compatible `codex-token` and `serve` commands. By default, the bridge uses `axet-code` from `PATH`; set `BRIDGE_BACKEND_BIN` to use another executable or path.
 - Authorization to use the configured backend. The bridge obtains tokens in memory and does not write them to disk.
+
+### Backend contract
+
+The configured executable must provide two commands:
+
+- `<backend> codex-token`: print the current access token to stdout and exit successfully when signed in.
+- `<backend> serve`: start the compatible JSON-RPC service over stdio. The bridge may pass `--cwd` and additional configured arguments.
 
 ## Quick start
 
@@ -33,17 +39,20 @@ This package does **not** include or install a backend CLI. Compatibility depend
 # Inspect the CLI
 npx -y axt-acp --help
 
-# Provide the backend executable and start the bridge
+# Use it where an ACP agent command is expected
+npx -y axt-acp
+
+# Optional: use a different backend executable or path
 BRIDGE_BACKEND_BIN=/path/to/backend-cli npx -y axt-acp
 ```
 
 For Orca/Goose, configure the agent command as:
 
 ```bash
-BRIDGE_BACKEND_BIN=/path/to/backend-cli npx -y axt-acp
+npx -y axt-acp
 ```
 
-If the client does not support inline environment assignments, configure `BRIDGE_BACKEND_BIN` in the client environment instead. Leave the arguments field empty if the client adds `acp` itself. Restart the client and open a new chat.
+Leave the arguments field empty if the client adds `acp` itself. Restart the client and open a new chat.
 
 The bridge interprets the `acp` argument as Goose-compatible permission mode. In that mode, **Ask** requests tool approval and **Full access** auto-approves tools for the connection. The intermediate `smart_approve` mode is not supported. The bridge starts in auto-approval mode by default; set `BRIDGE_YOLO=0` to ask before running tools.
 
@@ -51,17 +60,19 @@ The bridge interprets the `acp` argument as Goose-compatible permission mode. In
 
 | Variable | Description |
 |---|---|
-| `BRIDGE_BACKEND_BIN` | Backend executable name or path. Required; no backend is bundled or assumed. |
+| `BRIDGE_BACKEND_BIN` | Backend executable name or path. Defaults to `axet-code` on `PATH`. |
 | `BRIDGE_CWD` | Initial workspace; defaults to the process working directory. |
 | `BRIDGE_PROJECT_ID` | Project identifier; defaults to the first available project. |
 | `BRIDGE_MODEL` | Default model as `provider/model`. |
 | `BRIDGE_YOLO` | Tool approval mode. Defaults to `1` (automatic approval). Set `0`, `false`, `no` or `off` to ask before running tools. |
 | `BRIDGE_GOOSE_COMPAT=1` | Explicitly enable Goose compatibility mode. The `acp` argument enables it automatically. |
-| `BRIDGE_SERVE_ARGS` | Extra space-separated arguments passed to the backend `serve` command. |
+| `BRIDGE_SERVE_ARGS` | Extra arguments passed to the backend `serve` command. Shell-like quoting is supported for values containing spaces. |
 | `BRIDGE_TOKEN` | Fixed token for tests. Avoid exposing it in logs or shared configuration. |
 | `BRIDGE_DEBUG=1` | Write diagnostics, including backend output, to stderr; output may contain sensitive data. |
 
 **Default permission behavior:** tools are auto-approved unless `BRIDGE_YOLO=0` (or another false value) is set. This is convenient for trusted local workspaces, but it is not the safest mode for untrusted repositories or shared machines.
+
+Legacy `AXET_*` environment variables are still accepted for compatibility; `BRIDGE_*` variables take precedence when both forms are set.
 
 `LIVE_CWD` and `LIVE_DECISION` are development-only variables used by `scripts/live.mjs`; they do not affect normal bridge operation.
 
@@ -75,7 +86,7 @@ The client communicates with the bridge through JSON-RPC over stdio. The bridge 
 
 Releases are manual, following the same model as `acp-connector`:
 
-1. Ensure tests pass with `npm test`.
+1. Ensure unit and live verification pass with `npm run release:check`. This requires a configured backend because `test:live` exercises the real service.
 2. Bump `package.json` and update `CHANGELOG.md`.
 3. Commit and tag the release.
 4. Create a GitHub release. The publish workflow uses npm provenance/OIDC trusted publishing.

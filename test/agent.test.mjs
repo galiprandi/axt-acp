@@ -1,8 +1,13 @@
 import test from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import assert from "node:assert/strict";
 import { methods } from "@agentclientprotocol/sdk";
 import { buildPrompt, stopReasonFrom } from "../src/agent.mjs";
 import { withAgent, message, tick, MODELS } from "../support/harness.mjs";
+import { BackendExecutableNotFoundError, ServeClient, TokenProvider } from "../src/serve-client.mjs";
+import { booleanEnv, splitShellArgs } from "../src/env.mjs";
 
 const cwd = process.cwd();
 
@@ -403,6 +408,90 @@ test("stop reasons are mapped", () => {
   assert.equal(stopReasonFrom(undefined), "end_turn");
   assert.equal(stopReasonFrom("end_turn", true), "cancelled");
   assert.equal(stopReasonFrom("max_tokens"), "max_tokens");
+});
+
+test("backend executable defaults and can be overridden", () => {
+  assert.equal(new TokenProvider({ env: {} }).bin, "axet-code");
+  assert.equal(new TokenProvider({ env: { AXET_CODE_BIN: "legacy-backend" } }).bin, "legacy-backend");
+  assert.equal(new TokenProvider({ env: { AXET_CODE_BIN: "legacy-backend", BRIDGE_BACKEND_BIN: "custom-backend" } }).bin, "custom-backend");
+  assert.equal(new ServeClient({ env: {} }).bin, "axet-code");
+  assert.equal(new ServeClient({ env: { AXET_CODE_BIN: "legacy-backend" } }).bin, "legacy-backend");
+  assert.equal(new ServeClient({ env: { AXET_CODE_BIN: "legacy-backend", BRIDGE_BACKEND_BIN: "custom-backend" } }).bin, "custom-backend");
+});
+
+test("boolean environment values use consistent parsing", () => {
+  for (const value of ["1", "true", "yes", "on"]) assert.equal(booleanEnv(value, false), true);
+  for (const value of ["0", "false", "no", "off"]) assert.equal(booleanEnv(value, true), false);
+  assert.equal(booleanEnv("unexpected", true), true);
+  assert.equal(booleanEnv(undefined, false), false);
+});
+
+test("legacy environment aliases are supported and bridge variables win", async () => {
+  const env = {
+    AXET_ACP_GOOSE_COMPAT: "true",
+    AXET_ACP_YOLO: "0",
+    AXET_ACP_PROJECT_ID: "legacy-project",
+    BRIDGE_PROJECT_ID: "bridge-project",
+    AXET_ACP_MODEL: "openai/gpt-5.4-mini",
+  };
+  await withAgent({}, async ({ agent, serve }) => {
+    const created = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+    assert.equal(serve.callsOf("initialize")[0].params.options.skip_permission_requests, false);
+    assert.equal(serve.callsOf("project/select")[0].params.project_id, "bridge-project");
+    assert.equal(created.configOptions.find((option) => option.id === "model").currentValue, "openai/gpt-5.4-mini");
+    assert.equal(created.configOptions.find((option) => option.id === "mode").currentValue, "approve");
+  }, { env });
+});
+
+
+test("serve arguments support shell-like quoting", () => {
+  assert.deepEqual(splitShellArgs('--flag "two words"'), ["--flag", "two words"]);
+  assert.deepEqual(splitShellArgs("  a\\ b  'c d' \"\" "), ["a b", "c d", ""]);
+  assert.deepEqual(splitShellArgs("--x=1"), ["--x=1"]);
+  assert.throws(() => splitShellArgs('"unterminated'), /unterminated double quote/);
+});
+
+test("token provider executes the backend token command", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "axt-acp-backend-"));
+  try {
+    const executable = path.join(dir, process.platform === "win32" ? "fake-backend.cmd" : "fake-backend");
+    if (process.platform === "win32") {
+      fs.writeFileSync(executable, '@echo off\r\nif "%~1"=="codex-token" (echo fake-token&exit /b 0)\r\nexit /b 1\r\n');
+    } else {
+      fs.writeFileSync(executable, '#!/bin/sh\nif [ "$1" = "codex-token" ]; then echo fake-token; exit 0; fi\nexit 1\n');
+      fs.chmodSync(executable, 0o755);
+    }
+    const token = await new TokenProvider({ bin: executable, env: {} }).get();
+    assert.equal(token.access_token, "fake-token");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a missing backend executable returns an actionable error", async () => {
+  const provider = new TokenProvider({ bin: "/definitely/missing/backend-cli", env: {} });
+  await assert.rejects(provider.get(), (err) => {
+    assert.equal(err.name, "BackendExecutableNotFoundError");
+    assert.match(err.message, /installed and available on PATH/);
+    assert.match(err.message, /BRIDGE_BACKEND_BIN/);
+    return true;
+  });
+});
+
+test("a missing backend executable surfaces as an actionable ACP error", async () => {
+  await withAgent(
+    {},
+    async ({ agent }) => {
+      await tick(20);
+      await assert.rejects(agent.request(methods.agent.session.new, { cwd, mcpServers: [] }), (err) => {
+        assert.equal(err.code, -32603);
+        assert.match(err.message, /backend executable not found/);
+        assert.match(err.message, /BRIDGE_BACKEND_BIN/);
+        return true;
+      });
+    },
+    { tokenError: new BackendExecutableNotFoundError("missing-backend") },
+  );
 });
 
 test("a missing backend session surfaces as auth_required", async () => {
